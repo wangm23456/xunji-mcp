@@ -1,0 +1,30 @@
+{
+  // Copy to wrangler.jsonc (gitignored) and replace every placeholder before deploy.
+  // Do not put API keys or the owner passphrase in this file. Those are Worker secrets.
+  "name": "xunji-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "account_id": "REPLACE_WITH_ACCOUNT_ID",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  // Public URLs only. They must be the exact origin clients use.
+  // MCP_RESOURCE is the URL of the MCP endpoint, including the /mcp path.
+  // AUTH_ISSUER is that origin with no path. For local `wrangler dev`, override both in .dev.vars.
+  "vars": {
+    "MCP_RESOURCE": "https://REPLACE_WITH_WORKER_HOST/mcp",
+    "AUTH_ISSUER": "https://REPLACE_WITH_WORKER_HOST"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ]
+  // Optional custom domain. Uncomment after the DNS route exists, and set the vars above to that origin.
+  // "routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]
+}
