@@ -1,0 +1,56 @@
+{
+  // Copy to wrangler.jsonc (gitignored) and replace every placeholder before deploy.
+  // Do not put API keys or the owner passphrase in this file. Those are Worker secrets.
+  "name": "xunji-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "account_id": "REPLACE_WITH_ACCOUNT_ID",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  // Public URLs only. They must be the exact origin clients use.
+  // MCP_RESOURCE is the URL of the MCP endpoint, including the /mcp path.
+  // AUTH_ISSUER is that origin with no path. For local `wrangler dev`, override both in .dev.vars.
+  "vars": {
+    "MCP_RESOURCE": "https://REPLACE_WITH_WORKER_HOST/mcp",
+    "AUTH_ISSUER": "https://REPLACE_WITH_WORKER_HOST"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  // Placeholder id only. Create the database yourself (`wrangler d1 create xunji-data`)
+  // and paste the printed UUID here before any remote command. `remote: false` keeps
+  // `wrangler dev` on the local simulator. This template does not create the database.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xunji-data",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations",
+      "remote": false
+    }
+  ],
+  // Hourly, UTC. Each invocation syncs one Shanghai calendar day. Adding this
+  // to a live Worker is a deploy; nothing in this repo runs that deploy.
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  // Report page is served by this Worker at /reports so the passphrase stays on one origin.
+  // run_worker_first keeps /mcp, /sync, and /reports/api on the Worker. Do not deploy this file as-is.
+  "assets": {
+    "directory": "./reports-page",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+  // Optional custom domain. Uncomment after the DNS route exists, and set the vars above to that origin.
+  // "routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]
+}

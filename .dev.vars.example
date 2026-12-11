@@ -1,0 +1,11 @@
+# Copy to .dev.vars. Values stay on the machine that runs `wrangler dev`.
+# Secret names (set the values; do not commit them):
+# POST /sync uses this same passphrase. There is no separate sync token.
+OWNER_PASSPHRASE=
+XUNJI_TRAIN_API_KEY=
+XUNJI_FOOD_API_KEY=
+XUNJI_BODY_API_KEY=
+
+# Local public URLs so OAuth metadata matches `wrangler dev`. Not secrets.
+MCP_RESOURCE=http://127.0.0.1:8787/mcp
+AUTH_ISSUER=http://127.0.0.1:8787

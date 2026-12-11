@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>训记报告</title>
+<link rel="stylesheet" href="/reports/app.css">
+<a class="skip" href="#report">跳到报告</a>
+<header>
+  <h1>训记报告</h1>
+  <p>只读 D1 里已经同步的训练、饮食和身体记录。口令只发给这个站点。</p>
+  <form id="passphrase-form" action="/reports" method="post" aria-labelledby="passphrase-title">
+    <h2 id="passphrase-title">主人口令</h2>
+    <label for="passphrase">OWNER_PASSPHRASE</label>
+    <span id="passphrase-hint">至少 8 个字符。不会出现在地址栏里。</span>
+    <input id="passphrase" name="passphrase" type="password" autocomplete="current-password" required minlength="8" aria-describedby="passphrase-hint">
+    <button type="submit">使用这个口令</button>
+  </form>
+</header>
+<nav class="tabs" aria-label="报告类型">
+  <div focusgroup="tablist nomemory" aria-label="报告类型">
+    <button type="button" id="tab-daily" aria-selected="true" focusgroupstart>日报</button>
+    <button type="button" id="tab-weekly" aria-selected="false">周报</button>
+    <button type="button" id="tab-monthly" aria-selected="false">月报</button>
+  </div>
+</nav>
+<section class="toolbar" aria-labelledby="action-title">
+  <h2 id="action-title">手动操作</h2>
+  <form id="generate-form" action="/reports/api/generate" method="post" aria-labelledby="generate-title">
+    <h3 id="generate-title">生成报告</h3>
+    <label for="period">日期</label>
+    <span id="period-hint">日报选那一天。</span>
+    <input id="period" name="period" type="date" required aria-describedby="period-hint">
+    <button type="submit">生成这份报告</button>
+  </form>
+  <form id="sync-form" action="/sync" method="post" aria-labelledby="sync-title">
+    <h3 id="sync-title">同步一天</h3>
+    <p id="sync-hint">每次只从训记拉取一个日历日，和每小时的定时任务共用进度。</p>
+    <button type="submit" aria-describedby="sync-hint">立刻同步下一天</button>
+  </form>
+</section>
+<p id="status" role="status"></p>
+<div id="panel-daily" role="tabpanel" aria-labelledby="tab-daily" tabindex="0"></div>
+<div id="panel-weekly" role="tabpanel" aria-labelledby="tab-weekly" hidden="until-found"></div>
+<div id="panel-monthly" role="tabpanel" aria-labelledby="tab-monthly" hidden="until-found"></div>
+<section id="report" aria-live="polite"></section>
+<script type="module" src="/reports/app.js"></script>
