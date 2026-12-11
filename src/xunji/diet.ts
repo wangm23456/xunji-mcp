@@ -2,7 +2,7 @@ import { addMonths, requireRange, shanghaiDate } from "./dates.ts";
 import { XunjiError } from "./errors.ts";
 import { postXunji, requireKey, type XunjiKeys } from "./http.ts";
 
-const FOOD_URL = "https://eatings.xunjiapp.cn/open/food/query_gzip";
+export const FOOD_URL = "https://eatings.xunjiapp.cn/open/food/query_gzip";
 const MAX_DIET_DAYS = 31;
 
 export interface DietQuery {
@@ -71,6 +71,27 @@ export async function getDiet(env: XunjiKeys, input: DietQuery, fetchImpl: typeo
     totals: sumDays(days),
     note: "Record calories are grams/100 × ntr per 100g when the unit is grams or a documented foodUnit. upstreamTotals is the vendor total and is not recomputed.",
   };
+}
+
+export interface DietDaySummary {
+  date: string;
+  calories: number | null;
+  protein: number | null;
+  fat: number | null;
+  carb: number | null;
+  records: number;
+}
+
+/** Same day parser as getDiet, with per-food rows kept so the sync can count them. */
+export function parseDietDays(res: unknown): DietDaySummary[] {
+  return mapDays(res, true).map((day) => ({
+    date: day.date,
+    calories: day.summary.calories,
+    protein: day.summary.protein,
+    fat: day.summary.fat,
+    carb: day.summary.carb,
+    records: day.summary.records,
+  }));
 }
 
 function mapDays(res: unknown, includeDetail: boolean): DayLog[] {

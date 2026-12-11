@@ -1,5 +1,6 @@
 # Copy to .dev.vars. Values stay on the machine that runs `wrangler dev`.
 # Secret names (set the values; do not commit them):
+# POST /sync uses this same passphrase. There is no separate sync token.
 OWNER_PASSPHRASE=
 XUNJI_TRAIN_API_KEY=
 XUNJI_FOOD_API_KEY=

@@ -24,7 +24,24 @@
       "binding": "OAUTH_KV",
       "id": "REPLACE_WITH_KV_NAMESPACE_ID"
     }
-  ]
+  ],
+  // Placeholder id only. Create the database yourself (`wrangler d1 create xunji-data`)
+  // and paste the printed UUID here before any remote command. `remote: false` keeps
+  // `wrangler dev` on the local simulator. This template does not create the database.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xunji-data",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations",
+      "remote": false
+    }
+  ],
+  // Hourly, UTC. Each invocation syncs one Shanghai calendar day. Adding this
+  // to a live Worker is a deploy; nothing in this repo runs that deploy.
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
   // Optional custom domain. Uncomment after the DNS route exists, and set the vars above to that origin.
   // "routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]
 }

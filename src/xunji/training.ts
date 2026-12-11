@@ -4,7 +4,7 @@ import { postXunji, requireKey, type XunjiKeys } from "./http.ts";
 
 /** One upstream call per calendar day. Seven keeps a single tool call inside typical client timeouts. */
 export const MAX_TRAINING_DAYS = 7;
-const TRAINING_URL = "https://trains.xunjiapp.cn/api_trains_for_llm_v2";
+export const TRAINING_URL = "https://trains.xunjiapp.cn/api_trains_for_llm_v2";
 
 export interface WorkoutQuery {
   start_date: string;
@@ -264,4 +264,43 @@ function round2(value: number): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export interface StoredSet {
+  workoutIndex: number;
+  exerciseIndex: number;
+  exercise: string;
+  setIndex: number;
+  weightKg: number | null;
+  reps: number | null;
+  completed: 0 | 1 | null;
+}
+
+/** Parent sets only. Drop-set `items` stay in the raw training JSON for a later recompute. */
+export function setsFromTrains(res: unknown): StoredSet[] {
+  const trains = isRecord(res) && Array.isArray(res.trains) ? res.trains : [];
+  const rows: StoredSet[] = [];
+  for (let workoutIndex = 0; workoutIndex < trains.length; workoutIndex += 1) {
+    const train = trains[workoutIndex];
+    if (!isRecord(train) || !Array.isArray(train.movements)) continue;
+    for (let exerciseIndex = 0; exerciseIndex < train.movements.length; exerciseIndex += 1) {
+      const movement = train.movements[exerciseIndex];
+      if (!isRecord(movement) || !Array.isArray(movement.sets)) continue;
+      const exercise = typeof movement.name === "string" ? movement.name : "";
+      for (let setIndex = 0; setIndex < movement.sets.length; setIndex += 1) {
+        const set = movement.sets[setIndex];
+        if (!isRecord(set)) continue;
+        rows.push({
+          workoutIndex,
+          exerciseIndex,
+          exercise,
+          setIndex,
+          weightKg: weightInKg(scalar(set.weight), typeof set.unit === "string" ? set.unit : null),
+          reps: finiteNumber(set.reps),
+          completed: set.done === true ? 1 : set.done === false ? 0 : null,
+        });
+      }
+    }
+  }
+  return rows;
 }

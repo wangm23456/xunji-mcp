@@ -1,10 +1,13 @@
 import { createMcpHandler } from "agents/mcp/server";
 import { insufficientScope, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { handleAuthorize, SCOPES } from "./auth.ts";
+import { handleSyncRequest } from "./sync-http.ts";
+import { runSync } from "./sync.ts";
 import { buildMcpServer } from "./tools.ts";
 
 export interface AppEnv {
   OAUTH_KV: KVNamespace;
+  DB: D1Database;
   MCP_RESOURCE: string;
   AUTH_ISSUER: string;
   OWNER_PASSPHRASE?: string;
@@ -79,6 +82,9 @@ function oauthProvider(env: AppEnv): OAuthProvider<AppEnv> {
 
 export default {
   async fetch(request: Request, env: AppEnv, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/sync") return handleSyncRequest(request, env);
+
     if (!env.MCP_RESOURCE || !env.AUTH_ISSUER) {
       return new Response("Set MCP_RESOURCE and AUTH_ISSUER to the public MCP URL and its origin.", {
         status: 500,
@@ -86,7 +92,6 @@ export default {
       });
     }
     let current = request;
-    const url = new URL(request.url);
     if (url.pathname === "/.well-known/oauth-protected-resource") {
       url.pathname = "/.well-known/oauth-protected-resource/mcp";
       current = new Request(url, request);
@@ -96,6 +101,17 @@ export default {
     } catch (error) {
       const message = error instanceof Error ? error.message : "The OAuth provider failed to start.";
       return new Response(message, { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+  },
+
+  async scheduled(controller: ScheduledController, env: AppEnv, _ctx: ExecutionContext): Promise<void> {
+    // A platform retry would call Xunji again immediately. The next hour reads the cursor.
+    controller.noRetry();
+    try {
+      await runSync(env, "cron", { now: new Date(controller.scheduledTime) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "sync failed";
+      console.error(JSON.stringify({ message: "sync failed", trigger: "cron", error: message }));
     }
   },
 } satisfies ExportedHandler<AppEnv>;
