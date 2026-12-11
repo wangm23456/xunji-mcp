@@ -85,7 +85,7 @@ export function registerXunjiTools(server: McpServer, env: XunjiKeys, fetchImpl:
       inputSchema: z.object({
         start_date: date.describe("First day, inclusive."),
         end_date: date.describe("Last day, inclusive. At most 31 days, inside the past year through the next 3 months (Asia/Shanghai)."),
-        include_detail: z.boolean().optional().describe("Default true. When false, daily summaries are returned without per-food rows."),
+        include_detail: z.boolean().optional().describe("Default true. When false, daily summaries and record counts are still computed from the food rows, but those rows are omitted."),
       }),
       annotations: readOnly,
     },

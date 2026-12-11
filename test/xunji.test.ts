@@ -250,6 +250,71 @@ describe("get_diet", () => {
     expect(result.totals.calories).toBe(247.5);
   });
 
+  it("keeps daily summaries when upstream would omit food rows for include_detail false", async () => {
+    const detailed = {
+      success: true,
+      res: {
+        days: [
+          {
+            datestr: "2026-06-12",
+            totals: { totalCal: 510.123, protein: 50, fat: 6, carb: 56 },
+            foods: {
+              records: [
+                { name: "鸡胸肉", meal_type: "lunch", amount: 150, unit: "g", ntr: { cal: 165, protein: 31, fat: 3.6, carb: 0 } },
+                { name: "米饭", meal_type: "lunch", amount: 200, unit: "g", ntr: { cal: 130, protein: 2.7, fat: 0.3, carb: 28 } },
+              ],
+            },
+          },
+          {
+            datestr: "2026-06-13",
+            totals: { totalCal: 52.4, protein: 0.3, fat: 0.2, carb: 14 },
+            foods: {
+              records: [{ name: "苹果", meal_type: "snack", amount: 100, unit: "g", ntr: { cal: 52, protein: 0.3, fat: 0.2, carb: 14 } }],
+            },
+          },
+        ],
+      },
+    };
+    const summaryOnly = {
+      success: true,
+      res: {
+        days: detailed.res.days.map((day) => ({ datestr: day.datestr, totals: day.totals })),
+      },
+    };
+    const calls: unknown[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const body = bodyOf(init ?? {}) as { include_detail?: boolean };
+      calls.push(body);
+      return json(body.include_detail === true ? detailed : summaryOnly);
+    };
+
+    const summary = await getDiet(
+      { XUNJI_FOOD_API_KEY: "food-key" },
+      { start_date: "2026-06-12", end_date: "2026-06-13", include_detail: false, now: NOW },
+      fetchImpl,
+    );
+    const full = await getDiet(
+      { XUNJI_FOOD_API_KEY: "food-key" },
+      { start_date: "2026-06-12", end_date: "2026-06-13", include_detail: true, now: NOW },
+      fetchImpl,
+    );
+
+    expect(calls).toEqual([
+      { start_date: "2026-06-12", end_date: "2026-06-13", include_detail: true },
+      { start_date: "2026-06-12", end_date: "2026-06-13", include_detail: true },
+    ]);
+    expect(summary.include_detail).toBe(false);
+    expect(summary.days.map((day) => day.records)).toEqual([[], []]);
+    expect(summary.days.map((day) => day.summary)).toEqual(full.days.map((day) => day.summary));
+    expect(summary.totals).toEqual(full.totals);
+    expect(summary.days[0].summary).toEqual({ calories: 507.5, protein: 51.9, fat: 6, carb: 56, records: 2, incomplete: false });
+    expect(summary.days[1].summary).toEqual({ calories: 52, protein: 0.3, fat: 0.2, carb: 14, records: 1, incomplete: false });
+    expect(summary.totals).toEqual({ calories: 559.5, protein: 52.2, fat: 6.2, carb: 70, incomplete: false });
+    expect(summary.days[0].upstreamTotals).toMatchObject({ calories: 510.123 });
+    expect(full.days[0].records).toHaveLength(2);
+    expect(full.include_detail).toBe(true);
+  });
+
   it("rejects a range outside the diet window before calling Xunji", async () => {
     const { calls, fetchImpl } = capture();
     await expect(
