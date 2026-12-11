@@ -87,7 +87,7 @@ async function submitConsent(request: Request, env: AuthEnv, oauth: OAuthHelpers
   return new Response(null, { status: 302, headers: approved.headers });
 }
 
-function configuredPassphrase(env: AuthEnv): string | undefined {
+export function configuredPassphrase(env: { OWNER_PASSPHRASE?: string }): string | undefined {
   const value = env.OWNER_PASSPHRASE?.trim();
   if (!value || value.length < 8) return undefined;
   return value;

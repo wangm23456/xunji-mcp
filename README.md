@@ -19,11 +19,61 @@
 
 接口形状来自训记 App 导出的 Open API 说明（训练 `POST https://trains.xunjiapp.cn/api_trains_for_llm_v2`，饮食 `POST https://eatings.xunjiapp.cn/open/food/query_gzip`，身体 `POST https://api.xunjiapp.cn/open/body/query_gzip`）。本仓库没有收录那份说明原文。
 
-## 为什么没有 D1
+## 本地副本
 
-训练接口按天读取，饮食和身体接口本身就接受日期范围。单次工具调用把训练限制在 7 天以内，不需要本地索引。D1 只在「反复扫描多年历史、还要后台补齐缓存」时才值得加，那会多一个数据库和一套同步任务。这里不加。
+四个 MCP 工具仍然直接读训记，行为与加上 D1 之前相同。D1 是旁边的一份只读副本，给以后的日报 / 周报 / 月报用。这一步只建表和同步，不生成报告。
 
-OAuth 状态放在 KV，这是 `@cloudflare/workers-oauth-provider` 的要求。登录失败计数也写在同一个命名空间，键前缀是 `xunji:login-fail:`，和授权服务器自己的 `grant:` / `client:` / `token:` 键分开。
+同步按上海时区的日历日进行。每次调用（定时或手动）只处理**一天**，并且每个上游最多请求一次：
+
+1. 先补最近三天：今天、昨天、前天。用户事后补记或改记录时，这三天会轮着重写。
+2. 然后回补更早的一天，从「今天往前第 4 天」开始逐日往前。
+3. 回补停在饮食接口允许的最早那天（今天往前 12 个月）。更早的训练记录这一步不拉。
+
+某一天如果上次没写完，下次先把这一天剩下的源补完，再按上面的顺序往下走。
+
+上游失败**不会**写成空的一天，也不会删掉已经存着的行。HTTP 429 会停掉这一轮还没请求的源，把进度记在 `sync_state` 里，下一轮从断点继续；429 不计入失败次数。其它上游错误同一天最多再试 3 次，然后跳过这一天（已有数据保留）。没配某个 API Key 时，只跳过那一个源，另外两个照常写，游标继续走。
+
+训练同步用 `include_full_data: true`，原始 JSON 整段存下来，以后可以不请求训记就重算。写入用一条 `batch()`：同一天先删掉该天的组 / 身体记录，再插入新行，整批成功或整批不动。重复同步同一天不会多出一行。
+
+速率按现有接口来：训练完整读取大约 30 秒一次，饮食和身体大约 15 秒一次；训练按天请求，饮食单次本来可以到 31 天，这里每天只请求一天。定时任务每小时一次，同一轮里三个主机各打一次。若账号层面的限制更严，429 会把剩下的源留到下一小时。
+
+### 表
+
+| 表 | 内容 |
+| --- | --- |
+| `workout_days` | 一天一行，训练原始 JSON 和 `fetched_at` |
+| `sets` | 每个父级组一行：日期、训练序号、动作序号、动作名、组序号、千克重量、次数、完成标记。超级组的 `items` 留在原始 JSON 里 |
+| `diet_days` | 热量、蛋白质、脂肪、碳水、记录条数、原始 JSON |
+| `body_days` | 身体接口当天的原始 JSON。没有测量的成功读取也会留一行，用来和「没读到」区分 |
+| `body_records` | 日期、序号、`type`、数值、单位。腰围沿用上游拼写 `weist` |
+| `sync_runs` | 每次尝试的日期、结果、错误、触发方式（`cron` 或 `manual`） |
+| `sync_state` | 一行游标：最近几天轮到哪一天、回补到哪一天、未完成的源 |
+| `reports` | `daily` / `weekly` / `monthly`，按类型 + 周期起始日唯一。这一步只建表 |
+
+`body_days` 和 `sync_state` 不在最初的六张表名单里：没有 `body_days`，空的身体日和失败就分不清，原始 JSON 也没处放；没有 `sync_state`，每小时只能从 `sync_runs` 里反推进度。
+
+OAuth 状态仍在 KV。登录失败计数的键前缀是 `xunji:login-fail:`。手动同步的失败计数用 `xunji:login-fail:sync:`，和登录页分开。
+
+### 手动同步
+
+`POST /sync`，请求头 `Authorization: Bearer <OWNER_PASSPHRASE>`。口令至少 8 个字符，比较方式和登录页一样（SHA-256 后再做常量时间比较）。没带口令、口令不对、或没配置口令，都是 `401`，正文是 `Passphrase not accepted.`。连续失败 8 次锁定 15 分钟。
+
+成功时 HTTP 200，JSON 里有这一天的 `date`、`status`、每个源的结果，以及 `progress.nextDate`（下一轮会处理的日期）。上游 429 也是 HTTP 200，`status` 为 `rate_limited`；HTTP 429 只留给口令锁定，避免和训记的限速混在一起。
+
+这个路径**不返回 CORS 头**。口令就是 OAuth 的主人口令，不能交给另一个源站上的页面。以后如果要在网页上点「立刻同步」，应由本 Worker 同源代理，而不是让那个页面直接带口令跨域调用。
+
+### 免费计划
+
+按 Cloudflare 文档里的 Workers Free 和 D1 Free 来设计（2026-12）：
+
+- 每次调用 CPU 10 ms。只处理一天，避免在一次调用里扫历史。
+- 子请求 50 次。一天最多 3 次训记请求，加上一次 D1 读取。
+- D1 每次调用 50 次查询。写入合成**一次** `batch()`（一次查询，多条语句）。
+- D1 每天 10 万行写入、500 万行读取、总存储 5 GB。重写一天会先 `DELETE` 再 `INSERT`，两次都算写入；所以组表只用主键，不再加二级索引。按每小时一天、每天几十到几百个组来算，离 10 万行还远。
+- 账号最多 5 个 Cron。这里用其中 1 个：`0 * * * *`（每小时整点，UTC）。
+- 不用 Queues、Durable Objects 或其它付费能力。定时和手动可能重叠：写入是幂等的，最坏情况是同一天写两次，或游标被推进两次。
+
+Workers 的 CPU 时间不含等待 `fetch` 和 D1 的时间。本地 `wrangler dev` 不一定打印 CPU 时间。
 
 ## 架构
 
@@ -60,13 +110,12 @@ ChatGPT 自定义连接器需要、并且这里已经具备的部分：
 | 名称 | 类型 | 作用 |
 | --- | --- | --- |
 | `OAUTH_KV` | KV namespace | OAuth 客户端、授权码、令牌，以及登录失败计数 |
+| `DB` | D1 database `xunji-data` | 训练 / 饮食 / 身体副本、同步游标、报告表 |
 
 | 变量 | 作用 |
 | --- | --- |
 | `MCP_RESOURCE` | 客户端连接的完整 URL，必须是 `https://<主机>/mcp`（本地是 `http://127.0.0.1:8787/mcp`）。令牌绑定在这个值上，差一个斜杠都会失败。 |
 | `AUTH_ISSUER` | 授权服务器的 origin，没有路径。生产环境和 `MCP_RESOURCE` 同源。 |
-
-没有 D1 绑定。
 
 ## 部署
 
@@ -85,8 +134,21 @@ cp .dev.vars.example .dev.vars
    npx wrangler kv namespace create OAUTH_KV
    ```
 
-3. `MCP_RESOURCE` 和 `AUTH_ISSUER` 换成将要部署的主机。`*.workers.dev` 或自定义域名都可以。自定义域名时取消文件末尾 `routes` 注释并改掉域名。
-4. 写入密钥：
+3. 创建 D1（这会在你的 Cloudflare 账号里建库；本仓库的变更没有执行它），把返回的 UUID 填进 `DB.database_id`，去掉占位符 `REPLACE_WITH_D1_DATABASE_ID`：
+
+   ```bash
+   npx wrangler d1 create xunji-data
+   ```
+
+4. 应用迁移。`--local` 只写本机模拟库。`--remote` 会写到 Cloudflare 上的库，确认 `database_id` 已经换成上一步的 UUID 之后再执行：
+
+   ```bash
+   npx wrangler d1 migrations apply xunji-data --local
+   npx wrangler d1 migrations apply xunji-data --remote
+   ```
+
+5. `MCP_RESOURCE` 和 `AUTH_ISSUER` 换成将要部署的主机。`*.workers.dev` 或自定义域名都可以。自定义域名时取消文件末尾 `routes` 注释并改掉域名。
+6. 写入密钥：
 
    ```bash
    npx wrangler secret put OWNER_PASSPHRASE
@@ -95,7 +157,9 @@ cp .dev.vars.example .dev.vars
    npx wrangler secret put XUNJI_BODY_API_KEY
    ```
 
-5. `npx wrangler deploy`
+7. `npx wrangler deploy`
+
+   部署会带上 `triggers.crons`。在此之前线上的 Worker 没有这个定时任务。`DB.remote` 在模板里是 `false`，这样 `wrangler dev` 用本地 D1，不会连到生产库。
 
 部署完成后用浏览器打开 Worker 的首页，确认能看到说明。再用下面的「接到 ChatGPT」一节。
 
@@ -135,6 +199,22 @@ npm run lint
 ```
 
 `npm run typecheck` 会在缺少 `wrangler.jsonc` 时从 example 复制一份（该副本已被 gitignore）。
+
+本地看定时和手动同步（先把迁移应用到本地库；不要加 `--remote`）：
+
+```bash
+npx wrangler d1 migrations apply xunji-data --local
+npx wrangler dev --local --port 8787 --ip 127.0.0.1
+```
+
+另一个终端：
+
+```bash
+curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=0+*+*+*+*&format=json"
+curl -X POST http://127.0.0.1:8787/sync -H "Authorization: Bearer <OWNER_PASSPHRASE>"
+```
+
+没配训记 Key 时，这两次都不会请求训记，只在 `sync_runs` 里记下 `not_configured`，并推进游标。有 Key 时才会打到训记。
 
 ## 许可和参考
 

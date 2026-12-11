@@ -13,6 +13,11 @@ export function parseDate(value: string): string {
   return value;
 }
 
+export function shiftDate(iso: string, days: number): string {
+  const start = Date.parse(`${parseDate(iso)}T00:00:00Z`);
+  return new Date(start + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function eachDate(start: string, end: string): string[] {
   const startMs = Date.parse(`${start}T00:00:00Z`);
   const endMs = Date.parse(`${end}T00:00:00Z`);

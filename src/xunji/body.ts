@@ -2,7 +2,7 @@ import { requireRange } from "./dates.ts";
 import { XunjiError } from "./errors.ts";
 import { postXunji, requireKey, type XunjiKeys } from "./http.ts";
 
-const BODY_URL = "https://api.xunjiapp.cn/open/body/query_gzip";
+export const BODY_URL = "https://api.xunjiapp.cn/open/body/query_gzip";
 const MAX_BODY_DAYS = 366;
 
 export const BODY_TYPES = [
@@ -74,7 +74,7 @@ export async function getBody(env: XunjiKeys, input: BodyQuery, fetchImpl: typeo
     "success",
   );
   if (!isRecord(res)) throw new XunjiError("bad_payload", "Xunji body response had no res object.");
-  const records = Array.isArray(res.records) ? res.records.filter(isRecord).map(mapRecord) : [];
+  const records = parseBodyRecords(res);
   const wantsWeight = !input.types || input.types.length === 0 || input.types.includes("weight");
   return {
     start_date: range.start,
@@ -109,6 +109,11 @@ function weightTrend(records: BodyRecord[]) {
     max: Math.max(...values),
     points,
   };
+}
+
+export function parseBodyRecords(res: unknown): BodyRecord[] {
+  if (!isRecord(res)) throw new XunjiError("bad_payload", "Xunji body response had no res object.");
+  return Array.isArray(res.records) ? res.records.filter(isRecord).map(mapRecord) : [];
 }
 
 function mapLatest(value: unknown): Record<string, BodyRecord> {
