@@ -52,10 +52,13 @@ export async function getDiet(env: XunjiKeys, input: DietQuery, fetchImpl: typeo
 
   const includeDetail = input.include_detail !== false;
   const key = requireKey(env.XUNJI_FOOD_API_KEY, "XUNJI_FOOD_API_KEY");
+  // Upstream omits foods.records when include_detail is false, and the daily
+  // summary is the sum of those rows. Always request the rows, then drop them
+  // from the tool result when the caller only asked for summaries.
   const res = await postXunji(
     FOOD_URL,
     key,
-    { start_date: range.start, end_date: range.end, include_detail: includeDetail },
+    { start_date: range.start, end_date: range.end, include_detail: true },
     fetchImpl,
     "success",
   );
