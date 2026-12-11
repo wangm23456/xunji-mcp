@@ -1,0 +1,37 @@
+:root {
+  color: #1c1917;
+  background: #f6f3ee;
+  font: 17px/1.5 "Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", serif;
+}
+body { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+a.skip { position: absolute; left: -999px; }
+a.skip:focus { left: 1rem; top: 1rem; background: #fff; padding: 0.4rem; }
+h1, h2, h3 { font-weight: 500; line-height: 1.25; }
+form { display: grid; gap: 0.35rem; margin: 0 0 1rem; }
+label { margin-top: 0.4rem; }
+input, button {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.6rem;
+}
+button { background: #1c1917; color: #f6f3ee; border: 2px solid #1c1917; }
+button:focus-visible, input:focus-visible { outline: 3px solid #9a3412; outline-offset: 2px; }
+.tabs { overflow-x: auto; }
+[focusgroup] { display: flex; gap: 0.5rem; }
+[focusgroup] button {
+  background: transparent;
+  color: #1c1917;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+[focusgroup] button[aria-selected="true"] { border-bottom-color: #1c1917; }
+.toolbar { display: grid; gap: 1rem; margin-top: 1rem; }
+@media (min-width: 40rem) {
+  .toolbar { grid-template-columns: 1fr 1fr; align-items: start; }
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid #d6d3d1; vertical-align: top; }
+.missing { font-weight: 600; }
+ul { padding-left: 1.2rem; }
+#status:empty { display: none; }

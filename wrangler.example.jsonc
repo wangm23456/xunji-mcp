@@ -41,6 +41,15 @@
   // to a live Worker is a deploy; nothing in this repo runs that deploy.
   "triggers": {
     "crons": ["0 * * * *"]
+  },
+  // Report page is served by this Worker at /reports so the passphrase stays on one origin.
+  // run_worker_first keeps /mcp, /sync, and /reports/api on the Worker. Do not deploy this file as-is.
+  "assets": {
+    "directory": "./reports-page",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
   }
   // Optional custom domain. Uncomment after the DNS route exists, and set the vars above to that origin.
   // "routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]

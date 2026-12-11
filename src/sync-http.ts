@@ -12,9 +12,8 @@ export interface SyncHttpEnv extends SyncEnv {
  * No CORS headers: the passphrase is the OAuth owner secret, so a page on
  * another origin must not call this. A later step should proxy it same-origin.
  */
-export async function handleSyncRequest(request: Request, env: SyncHttpEnv, options?: SyncOptions): Promise<Response> {
-  if (request.method !== "POST") return text("Method not allowed.", 405);
-
+/** Null when the owner passphrase matches. The response is 401, 405 is not used here. */
+export async function rejectUnauthenticated(request: Request, env: SyncHttpEnv): Promise<Response | null> {
   const expected = configuredPassphrase(env);
   const provided = bearer(request);
   if (!expected || provided === null) return text("Passphrase not accepted.", 401);
@@ -37,6 +36,13 @@ export async function handleSyncRequest(request: Request, env: SyncHttpEnv, opti
     }
     return text("Passphrase not accepted.", 401);
   }
+  return null;
+}
+
+export async function handleSyncRequest(request: Request, env: SyncHttpEnv, options?: SyncOptions): Promise<Response> {
+  if (request.method !== "POST") return text("Method not allowed.", 405);
+  const rejected = await rejectUnauthenticated(request, env);
+  if (rejected) return rejected;
 
   if (!env.DB) return text("Sync failed.", 500);
   try {
@@ -64,9 +70,9 @@ function bearer(request: Request): string | null {
   return token.length > 0 ? token : null;
 }
 
-function json(body: unknown): Response {
+export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
@@ -75,7 +81,7 @@ function json(body: unknown): Response {
   });
 }
 
-function text(message: string, status: number): Response {
+export function text(message: string, status: number): Response {
   return new Response(message, {
     status,
     headers: {

@@ -5,7 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import worker, { type AppEnv } from "../src/index.ts";
 import { shiftDate } from "../src/xunji/dates.ts";
-import { MAX_RESUME_ATTEMPTS, runSync, type SyncEnv } from "../src/sync.ts";
+import { MAX_RESUME_ATTEMPTS, runSync, setInsertStatementCount, type SyncEnv } from "../src/sync.ts";
 
 const NOW = new Date("2026-06-15T04:00:00Z");
 const PASSPHRASE = "correct-horse";
@@ -100,6 +100,13 @@ describe("schema", () => {
 });
 
 describe("sync", () => {
+  it("groups set inserts so a long day is not one statement per set", () => {
+    expect(setInsertStatementCount(0)).toBe(0);
+    expect(setInsertStatementCount(12)).toBe(1);
+    expect(setInsertStatementCount(13)).toBe(2);
+    expect(setInsertStatementCount(40)).toBe(4);
+  });
+
   it("replaces a day's rows when the same day is synced again", async () => {
     const first = mockFetch(() => ({
       movements: [

@@ -235,7 +235,7 @@ function pickMetrics(value: unknown): Record<string, string | number> | undefine
   return Object.keys(picked).length > 0 ? picked : undefined;
 }
 
-function weightInKg(weight: string | number | null, unit: string | null): number | null {
+export function weightInKg(weight: string | number | null, unit: string | null): number | null {
   const value = finiteNumber(weight);
   if (value === null) return null;
   const normalized = (unit ?? "").trim().toLowerCase();
@@ -249,7 +249,7 @@ function scalar(value: unknown): string | number | null {
   return null;
 }
 
-function finiteNumber(value: unknown): number | null {
+export function finiteNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim())) {
     const number = Number(value);

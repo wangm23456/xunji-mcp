@@ -235,12 +235,32 @@ async function loadWorkouts(env: SyncEnv, date: string, fetchedAt: string, fetch
     ).bind(date, raw, fetchedAt),
     env.DB.prepare("DELETE FROM sets WHERE date = ?").bind(date),
   ];
-  for (const set of sets) {
+  statements.push(...setInsertStatements(env.DB, date, sets));
+  return statements;
+}
+
+/** D1 allows 100 bound parameters. Eight columns leaves room for 12 sets per statement. */
+export const SETS_PER_INSERT = 12;
+
+export function setInsertStatementCount(setCount: number): number {
+  if (setCount <= 0) return 0;
+  return Math.ceil(setCount / SETS_PER_INSERT);
+}
+
+function setInsertStatements(db: D1Database, date: string, sets: ReturnType<typeof setsFromTrains>): D1PreparedStatement[] {
+  const statements: D1PreparedStatement[] = [];
+  for (let offset = 0; offset < sets.length; offset += SETS_PER_INSERT) {
+    const chunk = sets.slice(offset, offset + SETS_PER_INSERT);
+    const values = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+    const binds: (string | number | null)[] = [];
+    for (const set of chunk) {
+      binds.push(date, set.workoutIndex, set.exerciseIndex, set.exercise, set.setIndex, set.weightKg, set.reps, set.completed);
+    }
     statements.push(
-      env.DB.prepare(
+      db.prepare(
         `INSERT INTO sets (date, workout_index, exercise_index, exercise, set_index, weight_kg, reps, completed)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(date, set.workoutIndex, set.exerciseIndex, set.exercise, set.setIndex, set.weightKg, set.reps, set.completed),
+         VALUES ${values}`,
+      ).bind(...binds),
     );
   }
   return statements;

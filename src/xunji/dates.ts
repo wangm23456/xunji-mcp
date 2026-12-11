@@ -35,12 +35,32 @@ export function inclusiveDays(start: string, end: string): number {
 
 /** Calendar date in Asia/Shanghai, which is the zone the diet window is checked in. */
 export function shanghaiDate(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  return shanghaiClock(now).date;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export type ShanghaiWeekday = (typeof WEEKDAYS)[number];
+
+/** Shanghai civil clock. Hour is 0–23. Weekday is an English short name, Monday is Mon. */
+export function shanghaiClock(now: Date): { date: string; hour: number; weekday: ShanghaiWeekday } {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Shanghai",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(now);
+    hour: "2-digit",
+    weekday: "short",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  let hour = Number(value("hour"));
+  if (hour === 24) hour = 0;
+  const weekday = value("weekday");
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    hour,
+    weekday: WEEKDAYS.includes(weekday as ShanghaiWeekday) ? (weekday as ShanghaiWeekday) : "Sun",
+  };
 }
 
 export function addMonths(iso: string, months: number): string {
