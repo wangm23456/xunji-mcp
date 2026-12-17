@@ -11,7 +11,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(() => sessionStorage.getItem(PASS_KEY) !== null);
+  const [ready, setReady] = useState(() => sessionStorage.getItem(PASS_KEY) !== null && normalizeBase(storedBase()) !== null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,11 +93,14 @@ export function UnlockScreen() {
           <input
             type="url"
             required
+            placeholder="https://<your-worker-domain>"
             value={base}
             onChange={(event) => setBase(event.target.value)}
             className="rounded-xl border border-line bg-bg px-3 py-2"
           />
-          <span className="text-muted">默认 {DEFAULT_API_BASE}。本地调试可以改成 Worker 的地址。</span>
+          <span className="text-muted">
+            {DEFAULT_API_BASE ? `默认 ${DEFAULT_API_BASE}。本地调试可以改成 Worker 的地址。` : "填写 Worker 的 http 或 https 地址。"}
+          </span>
         </label>
         {localError || error ? (
           <p role="alert" className="text-sm text-danger">

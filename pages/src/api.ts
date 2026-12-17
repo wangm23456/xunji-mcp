@@ -1,6 +1,6 @@
 export const PASS_KEY = "xunji-owner-passphrase";
 export const BASE_KEY = "xunji-api-base";
-export const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || "https://xunji-mcp.painless.page";
+export const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 
 export class ApiError extends Error {
   status: number;
@@ -48,9 +48,11 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   const passphrase = sessionStorage.getItem(PASS_KEY);
   if (passphrase) headers.set("Authorization", `Bearer ${passphrase}`);
+  const base = normalizeBase(storedBase());
+  if (!base) throw new ApiError("接口地址需要是 http 或 https 的站点根地址。", 0);
   let response: Response;
   try {
-    response = await fetch(`${storedBase()}${path}`, { ...init, headers });
+    response = await fetch(`${base}${path}`, { ...init, headers });
   } catch {
     throw new ApiError("连不上接口。确认接口地址，以及 Worker 已把这个网页的来源放进 PAGES_ALLOWED_ORIGINS。", 0);
   }
