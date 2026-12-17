@@ -18,6 +18,10 @@
   "vars": {
     "MCP_RESOURCE": "https://REPLACE_WITH_WORKER_HOST/mcp",
     "AUTH_ISSUER": "https://REPLACE_WITH_WORKER_HOST"
+    // Optional. Comma-separated exact origins for the Pages app, for example
+    // "https://xunji.pages.dev". When omitted, /api, /reports/api, and /sync
+    // send no CORS headers.
+    // "PAGES_ALLOWED_ORIGINS": "https://REPLACE_WITH_PAGES_ORIGIN"
   },
   "kv_namespaces": [
     {

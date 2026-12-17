@@ -9,3 +9,7 @@ XUNJI_BODY_API_KEY=
 # Local public URLs so OAuth metadata matches `wrangler dev`. Not secrets.
 MCP_RESOURCE=http://127.0.0.1:8787/mcp
 AUTH_ISSUER=http://127.0.0.1:8787
+
+# Exact origins allowed to call /api, /reports/api, and /sync from a browser.
+# Leave unset to send no CORS headers. Example for `vite preview` on port 4173:
+# PAGES_ALLOWED_ORIGINS=http://127.0.0.1:4173

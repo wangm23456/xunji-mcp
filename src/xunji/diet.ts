@@ -94,6 +94,33 @@ export function parseDietDays(res: unknown): DietDaySummary[] {
   }));
 }
 
+export interface StoredDietEntry {
+  name: string | null;
+  meal: string | null;
+  amount: number | null;
+  unit: string | null;
+  calories: number | null;
+  protein: number | null;
+  fat: number | null;
+  carbs: number | null;
+}
+
+/** Per-food rows from a stored diet `res` object. Macros use the same gram scaling as getDiet. */
+export function dietEntriesFromRaw(res: unknown): StoredDietEntry[] {
+  return mapDays(res, true).flatMap((day) =>
+    day.records.map((record) => ({
+      name: record.name,
+      meal: record.meal,
+      amount: record.amount,
+      unit: record.unit,
+      calories: record.calories,
+      protein: record.protein,
+      fat: record.fat,
+      carbs: record.carb,
+    })),
+  );
+}
+
 function mapDays(res: unknown, includeDetail: boolean): DayLog[] {
   if (!isRecord(res)) throw new XunjiError("bad_payload", "Xunji food response had no res object.");
   if (Array.isArray(res.days)) {

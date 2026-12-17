@@ -60,7 +60,7 @@ OAuth 状态仍在 KV。登录失败计数的键前缀是 `xunji:login-fail:`。
 
 成功时 HTTP 200，JSON 里有这一天的 `date`、`status`、每个源的结果，以及 `progress.nextDate`（下一轮会处理的日期）。上游 429 也是 HTTP 200，`status` 为 `rate_limited`；HTTP 429 只留给口令锁定，避免和训记的限速混在一起。
 
-这个路径**不返回 CORS 头**。口令就是 OAuth 的主人口令，不能交给另一个源站上的页面。报告页由这个 Worker 在 `/reports` 提供，和 `/sync` 同源。
+默认**不返回 CORS 头**。口令就是 OAuth 的主人口令。只有 `PAGES_ALLOWED_ORIGINS` 里列出的精确来源（逗号分隔，不要带路径）才会在 `/sync`、`/api/*` 和 `/reports/api/*` 上收到对应的 `Access-Control-Allow-Origin`。没配置或为空时，行为和以前一样。内置报告页仍由这个 Worker 在 `/reports` 提供，和接口同源，不依赖 CORS。
 
 ### 免费计划
 
@@ -94,7 +94,63 @@ Workers 的 CPU 时间不含等待 `fetch` 和 D1 的时间。本地 `wrangler d
 
 这一小时如果报告已经生成过，就改回同步，不重复计算。错过那个整点要等下一次，或在页面上手动生成。一次调用只做一件事：要么一份报告（4 次按日期范围的读取 + 1 次写入），要么同步一天。月报要解析该月每天的训练 JSON；以一年回填的体积看，最大的一天不到 5 KB，一个月大约 80 KB。这仍可能在组特别多时接近免费计划 10 ms CPU，所以不和同步放在同一次调用里。
 
-页面在 `/reports`，静态文件在 `reports-page/`。口令填在页面上，只随请求发给本站的 `/reports/api` 和 `/sync`。静态页本身没有个人数据；不带口令时接口返回 401。不用 Cloudflare Access，也不开 CORS。不要把这个页面部署到另一个域名：那会变成跨域，而接口故意不接受跨域口令。`wrangler.example.jsonc` 把该目录绑成 Worker 静态资源。本仓库不创建 Pages 项目。
+页面在 `/reports`，静态文件在 `reports-page/`。口令填在页面上，只随请求发给本站的 `/reports/api` 和 `/sync`。静态页本身没有个人数据；不带口令时接口返回 401。不用 Cloudflare Access。`wrangler.example.jsonc` 把该目录绑成 Worker 静态资源。另有一个独立的 Cloudflare Pages 前端，见下一节；它跨域调用时才需要 `PAGES_ALLOWED_ORIGINS`。
+
+`done: false` 的组在报告里仍计入组数，但不计最大重量和 1RM。Pages 用的 `/api` 更严：完成组数和容量只计 `done: true`。
+
+这些 GET 都要带主人口令，日期范围最多 366 天，只读 D1：
+
+| 路径 | 内容 |
+| --- | --- |
+| `/api/day?date=` | 一天的训练（含超级组）、按餐分组的饮食、身体记录、同步覆盖 |
+| `/api/calendar?from=&to=` | 每天有没有训练 / 饮食 / 身体，以及完成组数，用来画点和热力 |
+| `/api/workouts?from=&to=` | 训练列表、每日容量、完成组 / 总组 |
+| `/api/exercises` | 动作汇总。可加 `q`、`from`、`to` |
+| `/api/exercise?name=&from=&to=` | 单个动作的历史、个人记录、最大重量、容量 |
+| `/api/diet?from=&to=` | 热量和营养素、时段日均、每日明细 |
+| `/api/body?from=&to=` | 体重、体脂、腰围（`weist`）、臀围（`bot`）和其它围度。可用 `type=` |
+| `/api/sync/status` | 最近的 `sync_runs` 和 `sync_state` |
+
+## Pages 前端
+
+`pages/` 是独立的 Cloudflare Pages 应用（Vite、React、TypeScript、Tailwind CSS、Recharts）。它只读 D1 里已经同步的训练、饮食和身体记录，不请求训记，也没有饮水、步数、睡眠、断食、目标或录入表单。界面文案是中文。
+
+五个页面：今日、训练、饮食、身体、报告。口令存在浏览器的 `sessionStorage`（键名 `xunji-owner-passphrase`），请求带 `Authorization: Bearer`。接口地址用 `VITE_API_BASE_URL`，缺省是 `https://xunji-mcp.painless.page`，解锁页上也可以改，方便连本地 Worker。
+
+在 Cloudflare Pages 新建项目时：
+
+| 项 | 值 |
+| --- | --- |
+| 根目录 | `pages` |
+| 构建命令 | `npm run build` |
+| 输出目录 | `dist` |
+| 环境变量 `VITE_API_BASE_URL` | Worker 的源站，例如 `https://xunji-mcp.painless.page` |
+
+构建时会把这个地址写进页面。`public/_redirects` 把未知路径回退到 `index.html`，刷新子页面不会 404。
+
+然后在 Worker 的 `vars` 里加上 Pages 的精确来源，重新部署 Worker（本仓库的改动不会替你部署）：
+
+```jsonc
+"PAGES_ALLOWED_ORIGINS": "https://<项目>.pages.dev"
+```
+
+值类似 `https://<项目>.pages.dev`。多个来源用逗号分隔，必须和浏览器地址栏里的 origin 完全一致，不要带路径或多余斜杠。预览部署如果用了另一个域名，也要加进去。没配这个变量时，Pages 页面会因为浏览器拦截跨域请求而打不开数据。
+
+本地同时看页面和接口：
+
+```bash
+# 终端 1：Worker。先按上文把迁移应用到本地库，并在 .dev.vars 里写上
+# PAGES_ALLOWED_ORIGINS=http://127.0.0.1:4173
+npx wrangler dev --local --port 8787 --ip 127.0.0.1
+
+# 终端 2
+cd pages
+npm install
+VITE_API_BASE_URL=http://127.0.0.1:8787 npm run build
+npm run preview
+```
+
+`/api/exercises` 会扫所选日期里每一天的训练 JSON。一年以内没问题；存了多年的原始 JSON 时，这次读取会比别的接口重。
 
 ## 架构
 
@@ -137,6 +193,7 @@ ChatGPT 自定义连接器需要、并且这里已经具备的部分：
 | --- | --- |
 | `MCP_RESOURCE` | 客户端连接的完整 URL，必须是 `https://<主机>/mcp`（本地是 `http://127.0.0.1:8787/mcp`）。令牌绑定在这个值上，差一个斜杠都会失败。 |
 | `AUTH_ISSUER` | 授权服务器的 origin，没有路径。生产环境和 `MCP_RESOURCE` 同源。 |
+| `PAGES_ALLOWED_ORIGINS` | 可选。允许跨域读取 `/api`、`/reports/api` 和 `/sync` 的精确来源，逗号分隔。空着则不返回 CORS 头。 |
 
 ## 部署
 
